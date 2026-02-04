@@ -1,3 +1,6 @@
+import os
+# 尝试从环境变量读取，如果没有则留空
+dashscope.api_key = os.environ.get("DASHSCOPE_API_KEY", "你的备用KEY")
 import time
 import requests
 import re
@@ -95,4 +98,5 @@ def get_result(task_id):
         return jsonify({"status": "FAILED", "error": str(e)})
 
 if __name__ == '__main__':
+
     app.run(debug=True, port=5000)
