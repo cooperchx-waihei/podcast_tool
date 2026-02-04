@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文取星 - 小宇宙播客一键转写</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #0f172a;
+            --glass: rgba(255, 255, 255, 0.03);
+            --border: rgba(255, 255, 255, 0.1);
+        }
+        body {
+            margin: 0;
+            background: radial-gradient(circle at top right, #1e1b4b, var(--bg));
+            color: #e2e8f0;
+            font-family: 'PingFang SC', 'Inter', system-ui, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            letter-spacing: 0.02em;
+        }
+        .container {
+            width: 90%;
+            max-width: 900px;
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+        header { text-align: center; margin-bottom: 40px; }
+        h1 { font-weight: 300; font-size: 2.5rem; margin: 0; background: linear-gradient(to right, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        p { color: #94a3b8; font-size: 0.9rem; }
+
+        .input-box {
+            display: flex;
+            gap: 12px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 8px;
+            border-radius: 16px;
+            border: 1px solid var(--border);
+        }
+        input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 12px 16px;
+            color: white;
+            font-size: 1rem;
+            outline: none;
+        }
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 28px;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(99, 102, 241, 0.4); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 25px 0 10px;
+        }
+        #status { font-size: 0.85rem; color: #818cf8; }
+        .copy-btn {
+            background: transparent;
+            border: 1px solid var(--border);
+            padding: 6px 14px;
+            font-size: 0.8rem;
+            color: #94a3b8;
+        }
+
+        textarea {
+            width: 100%;
+            height: 450px;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            color: #cbd5e1;
+            padding: 20px;
+            font-size: 1rem;
+            line-height: 1.8;
+            resize: none;
+            box-sizing: border-box;
+        }
+        textarea::-webkit-scrollbar { width: 6px; }
+        textarea::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+        .loading-pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>文取星</h1>
+        <p>小宇宙播客一键提取文字</p>
+    </header>
+
+    <div class="input-box">
+        <input type="text" id="urlInput" placeholder="在此粘贴小宇宙单集链接..." />
+        <button onclick="start()" id="mainBtn">一键提取</button>
+    </div>
+
+    <div class="toolbar">
+        <div id="status">系统准备就绪</div>
+        <button class="copy-btn" id="copyBtn" onclick="copyContent()" style="display: none;">一键复制</button>
+    </div>
+
+    <textarea id="result" readonly placeholder="静待文字流淌..."></textarea>
+</div>
+
+<script>
+    let pollInterval;
+
+    async function start() {
+        const url = document.getElementById('urlInput').value;
+        const mainBtn = document.getElementById('mainBtn');
+        const status = document.getElementById('status');
+        const result = document.getElementById('result');
+
+        if (!url) return alert("请先输入链接");
+
+        mainBtn.disabled = true;
+        mainBtn.innerText = "提交中...";
+        status.className = "loading-pulse";
+        status.innerText = "⏳ 正在构建云端识别任务...";
+        result.value = "";
+
+        try {
+            const res = await fetch('/transcribe', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url: url})
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+
+            const poll = async () => {
+                const check = await fetch(`/get_result/${data.task_id}`);
+                const state = await check.json();
+
+                if (state.status === "SUCCESS") {
+                    status.innerText = "✅ 提取完成";
+                    status.className = "";
+                    result.value = state.text;
+                    mainBtn.disabled = false;
+                    mainBtn.innerText = "一键提取";
+                    document.getElementById('copyBtn').style.display = 'block';
+                } else if (state.status === "FAILED") {
+                    throw new Error("识别失败");
+                } else {
+                    status.innerText = "🔮 角色分析中，文字正在浮现...";
+                    setTimeout(poll, 4000);
+                }
+            };
+            poll();
+
+        } catch (e) {
+            status.innerText = "❌ 出错了: " + e.message;
+            mainBtn.disabled = false;
+            mainBtn.innerText = "再次尝试";
+        }
+    }
+
+    function copyContent() {
+        const text = document.getElementById('result').value;
+        navigator.clipboard.writeText(text).then(() => {
+            const copyBtn = document.getElementById('copyBtn');
+            const originalText = copyBtn.innerText;
+            copyBtn.innerText = "已复制！";
+            copyBtn.style.color = "#4ade80";
+            setTimeout(() => {
+                copyBtn.innerText = originalText;
+                copyBtn.style.color = "#94a3b8";
+            }, 2000);
+        });
+    }
+</script>
+
+</body>
+</html>
